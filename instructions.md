@@ -1,6 +1,6 @@
 # Fulcrum BCH
 
-Fulcrum indexes a Bitcoin Cash chain from a full node, so a node has to be installed and fully synced before Fulcrum is of any use. Pick that node first — Fulcrum asks you to as soon as it installs — because switching later means building the index again.
+Fulcrum indexes a Bitcoin Cash chain from a full node. Fulcrum asks you to choose that node as soon as it installs.
 
 ## Documentation
 
@@ -17,9 +17,9 @@ Fulcrum indexes a Bitcoin Cash chain from a full node, so a node has to be insta
 1. **Install a Bitcoin Cash node and let it finish syncing.** Bitcoin Cash Node, Bitcoin Cash Daemon and Flowee the Hub all work.
 2. **Answer the Select Node Backend prompt** that Fulcrum raises after install, choosing the node you installed.
 3. **Answer the prompt that then appears on the node.** For Bitcoin Cash Node and Bitcoin Cash Daemon it turns on the full transaction index and turns pruning off, which Fulcrum needs. For Flowee it registers the login Fulcrum will use.
-4. **Start Fulcrum.** It begins indexing immediately. A full mainnet index takes several hours — the **Sync Progress** health check reports how far along it is, and you will get a notification when it finishes.
+4. **Start Fulcrum.** It begins indexing immediately. A full mainnet index takes several hours. **Sync Progress** reports the index build, and **Sync Complete** waits for Electrum to be ready and for the node's **Blockchain Sync** check to pass.
 
-Fulcrum will not accept wallet connections until the index has caught up.
+Fulcrum starts accepting wallet connections once it catches up with the blocks the node has.
 
 ## Using Fulcrum BCH
 
@@ -32,7 +32,7 @@ The interface is plaintext TCP, so a wallet that only connects over SSL cannot u
 ### Actions
 
 - **Select Node Backend** — change which node Fulcrum indexes from. Fulcrum restarts against the new node; if that node is on a different chain, the index for that chain is built from scratch.
-- **Configure** — set the banner your Electrum clients see on connect, and tune Fulcrum's RPC timeout, RPC client count, worker threads, database memory and open-file limit. Leave a field empty to let Fulcrum choose for itself; an empty banner gives clients Fulcrum's built-in one.
+- **Configure** — set the banner your Electrum clients see on connect, and tune Fulcrum's RPC timeout, RPC client count, worker threads, database memory and open-file limit. Saving a changed performance setting restarts Fulcrum. Leave a field empty to let Fulcrum choose for itself; an empty banner gives clients Fulcrum's built-in one.
 - **Delete Chain Index** — free the disk one chain's index is using. Fulcrum has to be stopped first, because it holds the database open while it runs. The index is rebuilt the next time Fulcrum runs on that chain.
 
 ## Limitations

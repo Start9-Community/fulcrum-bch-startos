@@ -145,7 +145,8 @@ Chooses which Bitcoin Cash node Fulcrum indexes from. Run it when its task appea
 Sets the server banner and Fulcrum's performance tunables.
 
 - **What it changes:** `banner.txt` and the tunable keys in `fulcrum.conf`.
-- **Cost:** applies on restart.
+- **Cost:** a changed performance setting restarts Fulcrum. A new banner applies without a restart.
+- **Limits:** the form takes only values Fulcrum accepts. A value in `fulcrum.conf` that Fulcrum would refuse is dropped, so Fulcrum uses its default instead of failing to start.
 - **Repeat safety:** idempotent.
 - **An empty banner deletes `banner.txt`**, so clients get Fulcrum's built-in banner.
 - **The database memory setting is the one that matters** on constrained hardware; the rest rarely need changing.
@@ -176,14 +177,14 @@ The second is recurring on BCHN and BCHD, so turning either setting back off bri
 
 Two checks.
 
-| Check           | Displayed as    | Method                          |
-| --------------- | --------------- | ------------------------------- |
-| `primary`       | "Electrum"      | The Electrum port is listening  |
-| `sync-progress` | "Sync Progress" | Fulcrum's own indexing progress |
+| Check           | Displayed as    | Method                                                          |
+| --------------- | --------------- | --------------------------------------------------------------- |
+| `primary`       | "Electrum"      | The Electrum port is listening                                  |
+| `sync-progress` | "Sync Progress" | Electrum is ready and the node's Blockchain Sync check is green |
 
 **When the selected node is not installed, Fulcrum does not start.** The service shows a single failing "Node" check saying so instead, and comes up on its own once the node publishes.
 
-**Electrum opens to wallets when Fulcrum first catches up to the selected node.** If the node itself is still syncing, the index may be behind the network tip. Until the port opens, "Sync Progress" reports Fulcrum's indexing progress.
+**Electrum opens to wallets when Fulcrum first catches up to the selected node.** Until the port opens, "Sync Progress" reports Fulcrum's indexing progress. After it opens, "Sync Progress" and the "Sync Complete" notification wait for the selected node's Blockchain Sync check to pass.
 
 ## Backups and Restore
 
