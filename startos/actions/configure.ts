@@ -1,11 +1,23 @@
 import { utils } from '@start9labs/start-sdk'
 import { rm } from 'node:fs/promises'
 import { bannerTxt } from '../fileModels/banner.txt'
-import { fulcrumConf } from '../fileModels/fulcrum.conf'
+import {
+  fulcrumConf,
+  minimumFileLimit,
+  performanceLimits,
+  pickPerformanceSettings,
+  readPerformanceSettings,
+  validOpenFileLimit,
+} from '../fileModels/fulcrum.conf'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
 
 const { InputSpec, Value } = sdk
+
+const openFilesHint = () =>
+  i18n('Enter 0 for no limit, or at least ${min} open files.', {
+    min: String(minimumFileLimit),
+  })
 
 const inputSpec = InputSpec.of({
   banner: Value.textarea({
@@ -27,8 +39,7 @@ const inputSpec = InputSpec.of({
     ),
     required: false,
     default: null,
-    integer: true,
-    min: 30,
+    ...performanceLimits.bitcoind_timeout,
     footnote: `${i18n('Default')}: 30`,
   }),
   bitcoind_clients: Value.number({
@@ -38,41 +49,34 @@ const inputSpec = InputSpec.of({
     ),
     required: false,
     default: null,
-    integer: true,
-    min: 1,
+    ...performanceLimits.bitcoind_clients,
     footnote: `${i18n('Default')}: 3`,
   }),
-  worker_threads: Value.number({
+  worker_threads: Value.dynamicNumber(async () => ({
     name: i18n('Worker Threads (0 for auto)'),
     description: i18n(
       '0 uses every CPU core, which keeps Fulcrum most responsive. Set a number to cap how much of the CPU Fulcrum can take.',
     ),
     required: false,
     default: null,
-    integer: true,
-    min: 0,
+    ...performanceLimits.worker_threads,
     footnote: `${i18n('Default')}: 0 (auto)`,
-  }),
+  })),
   db_mem: Value.number({
-    name: i18n('Database Memory (MB)'),
+    name: i18n('Database Memory (MiB)'),
     description: i18n(
-      'Upper bound on memory used by the RocksDB cache. Increase for faster queries at the cost of RAM.',
+      'Target memory for the RocksDB cache. Leave empty to let Fulcrum choose based on system RAM.',
     ),
     required: false,
     default: null,
-    integer: true,
-    min: 50,
-    footnote: `${i18n('Default')}: 2048`,
+    ...performanceLimits.db_mem,
   }),
   db_max_open_files: Value.number({
     name: i18n('Database Max Open Files'),
-    description: i18n(
-      'Raise this if Fulcrum logs complaints about too many open files.',
-    ),
+    description: openFilesHint(),
     required: false,
     default: null,
-    integer: true,
-    min: 20,
+    ...performanceLimits.db_max_open_files,
     footnote: `${i18n('Default')}: 1000`,
   }),
 })
@@ -95,26 +99,27 @@ export const configure = sdk.Action.withInput(
   // the banner field with `fulcrum.conf`'s own `banner` key — the path to
   // `banner.txt` rather than its contents — and hand back the RPC password with
   // it.
-  async () => {
-    const conf = await fulcrumConf.read().once()
-    return {
-      banner: (await bannerTxt.read().once()) || undefined,
-      bitcoind_timeout: conf?.bitcoind_timeout,
-      bitcoind_clients: conf?.bitcoind_clients,
-      worker_threads: conf?.worker_threads,
-      db_mem: conf?.db_mem,
-      db_max_open_files: conf?.db_max_open_files,
-    }
-  },
+  async () => ({
+    ...(await readPerformanceSettings.once()),
+    banner: (await bannerTxt.read().once()) || undefined,
+  }),
 
   async ({ effects, input }) => {
-    const { banner, ...conf } = input
+    const conf = utils.nullToUndefined(pickPerformanceSettings(input))
+    if (
+      conf.db_max_open_files !== undefined &&
+      !validOpenFileLimit(conf.db_max_open_files)
+    ) {
+      throw new Error(openFilesHint())
+    }
+
+    const { banner } = input
     // Fulcrum falls back to its built-in banner when the file is absent.
     if (banner) {
       await bannerTxt.write(effects, banner)
     } else {
       await rm(bannerTxt.path, { force: true })
     }
-    await fulcrumConf.merge(effects, utils.nullToUndefined(conf))
+    await fulcrumConf.merge(effects, conf)
   },
 )
