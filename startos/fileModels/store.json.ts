@@ -5,8 +5,7 @@ import { NETWORKS, NODE_IDS } from '../utils'
 export const shape = z.looseObject({
   nodePackageId: z.enum(NODE_IDS).catch('bitcoincashd'),
   nodeConfirmed: z.boolean().catch(false),
-  // The chains whose index is complete. That was announced once, and since then
-  // Fulcrum runs on them with less database memory.
+  // Chains whose index reached the synced node's tip since deletion or restore.
   indexed: z.partialRecord(z.enum(NETWORKS), z.boolean()).catch({}),
   // Written by versions up to 2.1.4:0, one flag for all chains. It does not say
   // whose index was complete, so each one shows it again after the update.

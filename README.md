@@ -81,7 +81,7 @@ Three models. The config's fields split between pinned and tunable, and the stor
 
 **User-tunable:** the RPC timeout and client count, worker threads, database memory, open-file limit, and the longest address history Fulcrum reports.
 
-**Database memory is lowered once an index is complete.** Fulcrum's own default, a quarter of the RAM between 512 and 2048 MiB, is for the build. When a chain's index is complete (see [Health Checks](#health-checks)), the package marks that chain in the store and restarts Fulcrum once; from then on it starts Fulcrum with `--db_mem 512` on that chain. A value set in Configure turns this off. It is an argument rather than a line in `fulcrum.conf`, so an empty field in Configure stays empty.
+**Database memory is lowered once an index is complete.** Fulcrum's own default, a quarter of the RAM between 512 and 2048 MiB, is for the build. When a chain's index is complete (see [Health Checks](#health-checks)), the package marks that chain in the store and, if Database Memory is unset, restarts Fulcrum once. On subsequent starts of that chain, it passes `--db_mem 512` while the field is unset. Saved values, including defaults written by older package versions, stay unchanged across upgrades. Passing an argument instead of writing `fulcrum.conf` keeps the field in Configure empty.
 
 **The node address is omitted rather than defaulted when the node is absent.** Fulcrum then has no node line at all instead of one pointing somewhere that cannot answer, and the reactive read heals it in when the node appears.
 
@@ -191,7 +191,7 @@ Two checks.
 
 **When the selected node is not installed, Fulcrum does not start.** The service shows a single failing "Node" check saying so instead, and comes up on its own once the node publishes.
 
-**Electrum opens to wallets when Fulcrum first catches up to the selected node.** Until the port opens, "Sync Progress" reports Fulcrum's indexing progress. After it opens, "Sync Progress" and the "Sync Complete" notification wait for the selected node's Blockchain Sync check to pass and, until the index has been complete once, for Fulcrum to log `Block height …, up-to-date`. BCHD up to 0.22.4 needs the second condition: it does not tell Fulcrum that it is still in its first sync, so the port can open near the start of the chain.
+**Electrum opens to wallets when Fulcrum first catches up to the selected node.** Until the port opens, "Sync Progress" reports Fulcrum's indexing progress. After it opens, "Sync Progress" and the "Sync Complete" notification wait for the selected node's Blockchain Sync check to pass. Before marking a chain's index complete, the check also compares the indexed block hash with the node's current tip. BCHD up to 0.22.4 does not tell Fulcrum it is still in its first sync, so an open port alone does not prove it is caught up when the node finishes syncing.
 
 ## Backups and Restore
 

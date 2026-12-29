@@ -50,6 +50,7 @@ const performanceFields = {
   bitcoind_timeout: iniNumberWithin(performanceLimits.bitcoind_timeout),
   bitcoind_clients: iniNumberWithin(performanceLimits.bitcoind_clients),
   worker_threads: iniNumberWithin(performanceLimits.worker_threads),
+  // Valid saved sizes, including legacy defaults, stay explicit across upgrades.
   db_mem: iniNumberWithin(performanceLimits.db_mem),
   // Zero and below mean no limit.
   db_max_open_files: iniNumber(validOpenFileLimit).transform((n) =>
