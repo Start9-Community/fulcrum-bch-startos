@@ -194,7 +194,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
           if (nodeSync?.result !== 'success') {
             return {
               result: 'loading',
-              message: i18n('Waiting for the node to report that it is synced.'),
+              message: i18n(
+                'Waiting for the node to report that it is synced.',
+              ),
             } as const
           }
           if (indexed) return fulcrumReady
