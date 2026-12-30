@@ -1,11 +1,15 @@
 import { FileHelper, z } from '@start9labs/start-sdk'
 import { sdk } from '../sdk'
-import { NODE_IDS } from '../utils'
+import { NETWORKS, NODE_IDS } from '../utils'
 
 export const shape = z.looseObject({
   nodePackageId: z.enum(NODE_IDS).catch('bitcoincashd'),
   nodeConfirmed: z.boolean().catch(false),
-  syncNotified: z.boolean().catch(false),
+  // Chains whose index reached the synced node's tip since deletion or restore.
+  indexed: z.partialRecord(z.enum(NETWORKS), z.boolean()).catch({}),
+  // Written by versions up to 2.1.4:0, one flag for all chains. It does not say
+  // whose index was complete, so each one shows it again after the update.
+  syncNotified: z.undefined().optional().catch(undefined),
   // Flowee authenticates against hashed `rpcauth` entries and cannot hand a
   // password back out, so the credential Fulcrum dials it with is minted here
   // and registered on Flowee by the Select Node Backend action. BCHN and BCHD
