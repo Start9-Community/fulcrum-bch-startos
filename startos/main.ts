@@ -1,9 +1,14 @@
-import { fulcrumConf, readPerformanceSettings } from './fileModels/fulcrum.conf'
+import {
+  fulcrumConf,
+  indexedDbMem,
+  readPerformanceSettings,
+} from './fileModels/fulcrum.conf'
 import { storeJson } from './fileModels/store.json'
 import { i18n } from './i18n'
 import { sdk } from './sdk'
 import {
   electrumPort,
+  indexMatchesNodeTip,
   networkDir,
   nodeNetwork,
   nodeRpcBridge,
@@ -16,7 +21,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
 
   // A `.const()` read, so choosing a different node backend re-runs main by
   // itself — the Select Node Backend action only has to write the store. Mapped
-  // to what main uses, so its own `syncNotified` write doesn't restart Fulcrum.
+  // to what main uses, so its own `indexed` write doesn't restart Fulcrum.
   const store = await storeJson
     .read(({ nodePackageId, floweeRpcUser, floweeRpcPassword }) => ({
       nodePackageId,
@@ -95,11 +100,12 @@ export const main = sdk.setupMain(async ({ effects }) => {
 
   // Fulcrum reads these at its start only, so a saved change re-runs main. The
   // keys main writes itself are left out.
-  await readPerformanceSettings.const(effects)
+  const settings = await readPerformanceSettings.const(effects)
   const nodeStatus = sdk.getStatus(effects, { packageId: node })
   let lastSyncLog: string | null = null
-  let syncNotified =
-    (await storeJson.read((s) => s.syncNotified).once()) ?? false
+  let indexed =
+    (await storeJson.read((s) => s.indexed[network]).once()) ?? false
+  const automaticDbMem = settings?.db_mem === undefined
 
   return sdk.Daemons.of(effects)
     .addDaemon('primary', {
@@ -114,8 +120,16 @@ export const main = sdk.setupMain(async ({ effects }) => {
             // cannot answer; the bridge read heals when it returns.
             bitcoind: bitcoind ?? undefined,
           })
+          const dbMemArgs =
+            automaticDbMem && indexed ? ['--db_mem', String(indexedDbMem)] : []
           return {
-            command: ['Fulcrum', '--ts-format', 'none', '/data/fulcrum.conf'],
+            command: [
+              'Fulcrum',
+              '--ts-format',
+              'none',
+              ...dbMemArgs,
+              '/data/fulcrum.conf',
+            ],
             env: credentials,
             onStdout: stdoutLines((line) => {
               if (line.startsWith('<Controller>')) {
@@ -159,7 +173,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     .addHealthCheck('sync-progress', {
       ready: {
         display: i18n('Sync Progress'),
-        fn: async () => {
+        fn: async (signal) => {
           const fulcrumReady = await sdk.healthCheck.checkPortListening(
             effects,
             electrumPort,
@@ -169,10 +183,15 @@ export const main = sdk.setupMain(async ({ effects }) => {
             },
           )
 
-          if (fulcrumReady.result === 'success') {
-            const nodeSync = (await nodeStatus.once())?.health['sync-progress']
-            if (nodeSync?.result === 'success') return fulcrumReady
+          if (fulcrumReady.result !== 'success') {
+            return {
+              result: 'loading',
+              message: lastSyncLog || i18n('Unknown status'),
+            } as const
+          }
 
+          const nodeSync = (await nodeStatus.once())?.health['sync-progress']
+          if (nodeSync?.result !== 'success') {
             return {
               result: 'loading',
               message: i18n(
@@ -180,15 +199,20 @@ export const main = sdk.setupMain(async ({ effects }) => {
               ),
             } as const
           }
+          if (indexed) return fulcrumReady
 
-          if (!lastSyncLog) {
-            return {
-              result: 'loading',
-              message: i18n('Unknown status'),
-            } as const
+          // Fulcrum can open its port before BCHD finishes initial sync.
+          if (
+            bitcoind &&
+            (await indexMatchesNodeTip(bitcoind, credentials, signal))
+          ) {
+            return fulcrumReady
           }
 
-          return { result: 'loading', message: lastSyncLog } as const
+          return {
+            result: 'loading',
+            message: i18n('Waiting for Fulcrum to catch up with the node.'),
+          } as const
         },
       },
       requires: [],
@@ -197,18 +221,23 @@ export const main = sdk.setupMain(async ({ effects }) => {
       subcontainer: null,
       exec: {
         fn: async () => {
-          if (!syncNotified) {
+          if (!indexed) {
             await sdk.notification.create(effects, {
               level: 'success',
               title: i18n('Sync Complete'),
-              message: i18n(
-                'Fulcrum has finished building its address index. The Electrum server is ready.',
-              ),
+              message: automaticDbMem
+                ? i18n(
+                    'Fulcrum has finished building its address index. It is restarting once to apply a lower database memory setting, after which the Electrum server is ready.',
+                  )
+                : i18n(
+                    'Fulcrum has finished building its address index. The Electrum server is ready.',
+                  ),
             })
-            await storeJson.merge(effects, { syncNotified: true })
+            await storeJson.merge(effects, { indexed: { [network]: true } })
             // Keep the in-memory guard in sync so a sync-progress dip and
             // recovery within this run doesn't re-fire the notification.
-            syncNotified = true
+            indexed = true
+            if (automaticDbMem) await sdk.restart(effects)
           }
           return null
         },
